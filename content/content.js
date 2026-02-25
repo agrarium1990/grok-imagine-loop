@@ -582,21 +582,59 @@ if (window.GrokLoopInjected) {
         for (let attempt = 0; attempt < maxRetries; attempt++) {
             console.log(`Searching for input area (${attempt + 1}/${maxRetries})...`);
 
-            // 0. Ensure Imagine Mode is active (Feb 2026 UI)
-            const imagineBtn = Array.from(document.querySelectorAll('button')).find(b => {
-                // EXTREMELY IMPORTANT: Do not click the main Grok "Imagine" app icon in the sidebar nav
-                if (b.closest('nav') || b.closest('aside') || b.closest('[role="navigation"]')) return false;
+            // 0. Ensure Video Mode is active
+            // FIX: In photo edit mode, there's no Imagine/Video tab button.
+            // Instead, we need to open Settings menu and click "Make Video" option.
+            // This matches the approach used in grok_client.py (lines 895-929)
 
-                const text = (b.innerText || b.textContent || b.ariaLabel || b.title || '').toLowerCase();
-                // Match translations for "Imagine", "Video", "Vídeo" etc.
-                return TRANSLATIONS.imagineMode.some(k => text.includes(k));
-            });
-            if (imagineBtn && !imagineBtn.classList.contains('active') && !imagineBtn.getAttribute('aria-selected')) {
-                // Heuristic to avoid clicking the wrong "Video" button. The mode toggle is usually a small button or a dropdown.
-                // We'll trust the selector.
-                console.log('Activating Imagine/Video mode...');
-                await simulateClick(imagineBtn);
-                await new Promise(r => setTimeout(r, 1000));
+            // First, try to find Settings button (indicates we're in edit mode)
+            const settingsBtn = document.querySelector('button[aria-label="Settings"]') ||
+                document.querySelector('button[aria-label="Налаштування"]') ||
+                document.querySelector('button[aria-label="Einstellungen"]') ||
+                document.querySelector('button[aria-label="Paramètres"]') ||
+                document.querySelector('button[aria-label="Настройки"]');
+
+            if (settingsBtn) {
+                console.log('[Edit Mode] Found Settings button, switching to video mode via menu...');
+                await simulateClick(settingsBtn);
+                await new Promise(r => setTimeout(r, 500));
+
+                // Find and click "Make Video" menu item
+                const menuItems = Array.from(document.querySelectorAll('div[role="menuitem"], button[role="menuitem"]'));
+                const makeVideoItem = menuItems.find(item => {
+                    const itemText = (item.innerText || item.textContent || '').toLowerCase();
+                    return TRANSLATIONS.makeVideo.some(k => itemText.includes(k)) ||
+                           itemText.includes('video') ||
+                           itemText.includes('відео');
+                });
+
+                if (makeVideoItem) {
+                    console.log('[Edit Mode] Clicking "Make Video" option...');
+                    await simulateClick(makeVideoItem);
+                    await new Promise(r => setTimeout(r, 500));
+                } else {
+                    console.log('[Edit Mode] "Make Video" option not found, may already be in video mode');
+                    // Close menu by pressing Escape
+                    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+                    await new Promise(r => setTimeout(r, 300));
+                }
+            } else {
+                // Fallback: Try the original Imagine/Video tab button approach (for main page)
+                const imagineBtn = Array.from(document.querySelectorAll('button')).find(b => {
+                    // EXTREMELY IMPORTANT: Do not click the main Grok "Imagine" app icon in the sidebar nav
+                    if (b.closest('nav') || b.closest('aside') || b.closest('[role="navigation"]')) return false;
+
+                    const btnText = (b.innerText || b.textContent || b.ariaLabel || b.title || '').toLowerCase();
+                    // Match translations for "Imagine", "Video", "Vídeo" etc.
+                    return TRANSLATIONS.imagineMode.some(k => btnText.includes(k));
+                });
+                if (imagineBtn && !imagineBtn.classList.contains('active') && !imagineBtn.getAttribute('aria-selected')) {
+                    // Heuristic to avoid clicking the wrong "Video" button. The mode toggle is usually a small button or a dropdown.
+                    // We'll trust the selector.
+                    console.log('Activating Imagine/Video mode...');
+                    await simulateClick(imagineBtn);
+                    await new Promise(r => setTimeout(r, 1000));
+                }
             }
 
             // 1. Precise selectors (Updated for Feb 2026)
